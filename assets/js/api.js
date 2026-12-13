@@ -189,6 +189,9 @@
       myTickets: function () {
         return requestJson('/api/my-tickets');
       },
+      getById: function (trxCode) {
+        return requestJson('/api/transactions/' + encodeURIComponent(trxCode));
+      },
       create: async function (formData) {
         var res = await requestJson('/api/transactions', { method: 'POST', body: formData });
         if (res.ok) notifySync('transactions');
@@ -280,8 +283,10 @@
           body: { nama: nama, email: email, password: password }
         });
       },
-      logout: function () {
-        return requestJson('/api/logout', { method: 'POST' });
+      logout: async function () {
+        var res = await requestJson('/api/logout', { method: 'POST' });
+        cachedCsrfToken = null;
+        return res;
       },
       getProfile: function () {
         return requestJson('/api/me');

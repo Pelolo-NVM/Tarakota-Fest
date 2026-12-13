@@ -118,19 +118,41 @@
       proofModalClose.addEventListener('click', proofModalCtrl.close);
     }
 
+    async function handleSelectedProofFile(f) {
+      if (!f) return;
+      UI.clearFieldErrors(proofForm);
+      try {
+        var dataUrl = await UI.readImagePreview(f);
+        selectedProofFile = f;
+        if (proofPreviewImg) proofPreviewImg.src = dataUrl;
+        if (proofFileName) proofFileName.textContent = f.name;
+        if (proofPreviewBox) proofPreviewBox.hidden = false;
+      } catch (err) {
+        UI.applyFieldErrors(proofForm, { proofFile: err.message });
+      }
+    }
+
     if (proofFileInput) {
-      proofFileInput.addEventListener('change', async function () {
+      proofFileInput.addEventListener('change', function () {
         if (proofFileInput.files && proofFileInput.files[0]) {
-          var f = proofFileInput.files[0];
-          try {
-            var dataUrl = await UI.readImagePreview(f);
-            selectedProofFile = f;
-            if (proofPreviewImg) proofPreviewImg.src = dataUrl;
-            if (proofFileName) proofFileName.textContent = f.name;
-            if (proofPreviewBox) proofPreviewBox.hidden = false;
-          } catch (err) {
-            UI.applyFieldErrors(proofForm, { proofFile: err.message });
-          }
+          handleSelectedProofFile(proofFileInput.files[0]);
+        }
+      });
+    }
+
+    if (proofDropzone) {
+      proofDropzone.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        proofDropzone.classList.add('is-dragover');
+      });
+      proofDropzone.addEventListener('dragleave', function () {
+        proofDropzone.classList.remove('is-dragover');
+      });
+      proofDropzone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        proofDropzone.classList.remove('is-dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleSelectedProofFile(e.dataTransfer.files[0]);
         }
       });
     }
@@ -257,7 +279,12 @@
           if (trx.hasProof || trx.proofUrl) {
             html +=
               '<div class="alert-box alert-box--pending" style="margin:0; font-size:var(--text-xs);">' +
-                '<strong>Bukti Bayar Terkirim</strong>. Menunggu admin memverifikasi transaksi Anda.' +
+                '<strong>Bukti Bayar Terkirim</strong> (' + UI.escapeHtml(trx.proofName || 'struk-transfer') + '). Menunggu admin memverifikasi transaksi Anda.' +
+                '<div style="margin-top:0.5rem;">' +
+                  '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" data-action-proof="' + UI.escapeHtml(trx.id) + '" data-amount="' + trx.totalAmount + '">' +
+                    'Ganti / Unggah Ulang Bukti Bayar' +
+                  '</button>' +
+                '</div>' +
               '</div>';
           } else {
             html +=
@@ -300,15 +327,15 @@
         });
       }
 
-      // Activate real-time countdown intervals for pending tickets
+      // Activate real-time countdown intervals for pending tickets anchored to wall-clock time
       items.forEach(function (trx, idx) {
-        if (trx.status === 'pending' && trx.remainingSeconds > 0) {
+        if (trx.status === 'pending' && !trx.hasProof && trx.remainingSeconds > 0) {
           var timerEl = document.getElementById('hold-timer-' + idx);
           if (!timerEl) return;
-          var secLeft = trx.remainingSeconds;
+          var deadlineMs = Date.now() + (trx.remainingSeconds * 1000);
 
           var interval = setInterval(function () {
-            secLeft -= 1;
+            var secLeft = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
             if (secLeft <= 0) {
               clearInterval(interval);
               timerEl.textContent = '⏱ WAKTU HABIS';
@@ -354,7 +381,7 @@
       var u = profileRes.data;
       if (authPrompt) authPrompt.hidden = true;
       if (userBanner) userBanner.hidden = false;
-      if (userNameEl) userNameEl.textContent = u.nama;
+      if (userNameEl) userNameEl.textContent = u.nama || u.name || 'Pengunjung';
       if (userEmailEl) userEmailEl.textContent = u.email + ' (Role: ' + u.role + ')';
 
       var res = await API.transactions.myTickets();
@@ -370,7 +397,7 @@
         return;
       }
 
-      var items = (res.data && res.data.items) || [];
+      var items = Array.isArray(res.data) ? res.data : ((res.data && res.data.items) || []);
       renderTicketCards(items);
     }
 

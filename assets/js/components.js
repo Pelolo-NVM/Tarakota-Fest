@@ -150,6 +150,7 @@
 
     function hideModal() {
       backdrop.hidden = true;
+      setBackgroundInert(backdrop, false);
       if (errorBox) {
         errorBox.hidden = true;
         errorBox.textContent = '';
@@ -205,7 +206,7 @@
         }
 
         hideModal();
-        announce('Berhasil masuk sebagai ' + (res.data ? res.data.nama : 'User'));
+        announce('Berhasil masuk sebagai ' + (res.data ? (res.data.nama || res.data.name || 'User') : 'User'));
         global.dispatchEvent(new CustomEvent('tarakota_auth_change', { detail: res.data }));
       });
     }
@@ -233,7 +234,7 @@
         }
 
         hideModal();
-        announce('Pendaftaran berhasil! Selamat datang, ' + (res.data ? res.data.nama : ''));
+        announce('Pendaftaran berhasil! Selamat datang, ' + (res.data ? (res.data.nama || res.data.name || '') : ''));
         global.dispatchEvent(new CustomEvent('tarakota_auth_change', { detail: res.data }));
       });
     }
@@ -245,6 +246,7 @@
     var modal = ensureAuthModal();
     if (modal) {
       modal.hidden = false;
+      setBackgroundInert(modal, true);
       var firstInput = modal.querySelector('input:not([hidden])');
       if (firstInput) firstInput.focus();
     }
@@ -324,16 +326,36 @@
         var profileRes = await global.TarakotaAPI.auth.getProfile();
         if (profileRes.ok && profileRes.data) {
           var u = profileRes.data;
-          var firstName = escapeHtml(u.nama.split(' ')[0] || u.nama);
+          var fullName = String(u.nama || u.name || u.email || 'Pengunjung').trim();
+          var firstName = escapeHtml(fullName.split(/\s+/)[0] || fullName);
+          var initialChar = escapeHtml((fullName.charAt(0) || 'T').toUpperCase());
+          var safeFullName = escapeHtml(fullName);
+          var safeEmail = escapeHtml(u.email || '');
+          var roleLabel = u.role === 'admin' ? 'Admin' : 'Member';
+
           actionsContainer.innerHTML =
-            '<a href="tiket-saya.html" class="user-nav-badge" title="Buka Tiket Saya">👤 ' + firstName + '</a>' +
-            '<button type="button" class="btn btn-ghost btn-sm" id="nav-btn-logout">Keluar</button>' +
+            '<div class="user-nav-group">' +
+              '<a href="tiket-saya.html" class="user-nav-badge" title="Login sebagai ' + safeFullName + ' (' + safeEmail + ') — Klik untuk buka Tiket Saya">' +
+                '<span class="user-nav-avatar" aria-hidden="true">' + initialChar + '</span>' +
+                '<span class="user-nav-meta">' +
+                  '<span class="user-nav-name">' + firstName + ' <span class="user-nav-role">' + roleLabel + '</span></span>' +
+                  '<span class="user-nav-email">' + safeEmail + '</span>' +
+                '</span>' +
+              '</a>' +
+              '<button type="button" class="btn btn-ghost btn-sm user-nav-logout" id="nav-btn-logout" title="Keluar dari akun ini">Keluar</button>' +
+            '</div>' +
             '<a class="btn btn-primary nav-desktop-cta" href="pemesanan.html">Beli Tiket</a>' +
             '<button type="button" class="btn btn-ghost menu-toggle-btn" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-nav-drawer">Menu</button>';
 
           if (mobileAuthContainer) {
             mobileAuthContainer.innerHTML =
-              '<div style="padding:0.5rem 0; font-size:var(--text-sm); font-weight:700;">👤 ' + firstName + ' (' + escapeHtml(u.email) + ')</div>' +
+              '<div class="mobile-user-card">' +
+                '<span class="user-nav-avatar" aria-hidden="true">' + initialChar + '</span>' +
+                '<div style="min-width:0; flex:1;">' +
+                  '<div style="font-size:var(--text-sm); font-weight:700; color:var(--color-ink-espresso);">' + safeFullName + ' <span class="user-nav-role">' + roleLabel + '</span></div>' +
+                  '<div class="mono" style="font-size:11px; color:var(--color-ink-muted); overflow:hidden; text-overflow:ellipsis;">' + safeEmail + '</div>' +
+                '</div>' +
+              '</div>' +
               '<a class="btn btn-primary" href="pemesanan.html" style="margin-bottom:0.5rem;">Beli Tiket</a>' +
               '<button type="button" class="btn btn-ghost" id="mobile-btn-logout" style="width:100%;">Keluar (Logout)</button>';
           }
@@ -386,13 +408,28 @@
             '<strong>Tarakota Fest 2026</strong>' +
             '<p style="margin:0.25rem 0 0; color: var(--color-ink-muted); font-size: var(--text-sm);">Festival Musik Pesisir dan Budaya Pantai</p>' +
           '</div>' +
-          '<div class="footer-links">' +
+          '<nav class="footer-links" aria-label="Navigasi Footer">' +
             '<a href="jadwal.html">Jadwal Manggung</a>' +
             '<a href="pemesanan.html">Pemesanan Tiket</a>' +
             '<a href="daftar-band.html">Audisi Band</a>' +
             '<a href="admin/login.html">Portal Admin</a>' +
-          '</div>' +
+          '</nav>' +
         '</div>';
+    }
+  }
+
+  function setBackgroundInert(modalEl, isInert) {
+    var targets = document.querySelectorAll('body > header, body > main, body > footer, body > #admin-shell');
+    for (var i = 0; i < targets.length; i += 1) {
+      var el = targets[i];
+      if (modalEl && (el === modalEl || el.contains(modalEl))) continue;
+      if ('inert' in el) {
+        el.inert = Boolean(isInert);
+      } else if (isInert) {
+        el.setAttribute('aria-hidden', 'true');
+      } else {
+        el.removeAttribute('aria-hidden');
+      }
     }
   }
 
@@ -411,6 +448,7 @@
     function close() {
       if (!backdrop || backdrop.hidden) return;
       backdrop.hidden = true;
+      setBackgroundInert(backdrop, false);
       if (keyListener) {
         document.removeEventListener('keydown', keyListener);
         keyListener = null;
@@ -424,6 +462,7 @@
       if (!backdrop) return;
       openerEl = triggerEl || document.activeElement;
       backdrop.hidden = false;
+      setBackgroundInert(backdrop, true);
 
       keyListener = function (e) {
         if (e.key === 'Escape') {
@@ -498,6 +537,7 @@
     var invalidInputs = formEl.querySelectorAll('[aria-invalid="true"]');
     for (var i = 0; i < invalidInputs.length; i += 1) {
       invalidInputs[i].removeAttribute('aria-invalid');
+      invalidInputs[i].removeAttribute('aria-describedby');
     }
     var errTexts = formEl.querySelectorAll('[data-field-error]');
     for (var j = 0; j < errTexts.length; j += 1) {
@@ -512,13 +552,20 @@
     Object.keys(errors).forEach(function (fieldKey) {
       var input = formEl.querySelector('[name="' + fieldKey + '"]');
       var errorBox = formEl.querySelector('[data-field-error="' + fieldKey + '"]');
-      if (input) {
-        input.setAttribute('aria-invalid', 'true');
-        if (!firstInvalid) firstInvalid = input;
-      }
       if (errorBox) {
+        if (!errorBox.id) {
+          errorBox.id = 'field-error-' + fieldKey;
+        }
+        errorBox.setAttribute('role', 'status');
         errorBox.textContent = errors[fieldKey];
         errorBox.hidden = false;
+      }
+      if (input) {
+        input.setAttribute('aria-invalid', 'true');
+        if (errorBox && errorBox.id) {
+          input.setAttribute('aria-describedby', errorBox.id);
+        }
+        if (!firstInvalid) firstInvalid = input;
       }
     });
     if (firstInvalid && typeof firstInvalid.focus === 'function') {

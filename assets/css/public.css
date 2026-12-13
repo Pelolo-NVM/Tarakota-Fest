@@ -60,12 +60,13 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0.45rem 1rem;
+  padding: 0.45rem 0.85rem;
   border-radius: var(--radius-pill);
   font-weight: 700;
   font-size: var(--text-sm);
   color: var(--color-ink-espresso);
   text-decoration: none;
+  white-space: nowrap;
   border: 1.5px solid transparent;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -118,9 +119,10 @@
   padding: 0;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1024px) {
   .nav-links,
-  .nav-desktop-cta {
+  .nav-desktop-cta,
+  .user-nav-group {
     display: none;
   }
   .menu-toggle-btn {
@@ -182,6 +184,8 @@
 
 .section-block {
   padding: var(--space-8) 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
 }
 
 .section-block--tinted {
@@ -602,7 +606,7 @@
 
 .schedule-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
   gap: var(--space-5);
 }
 
@@ -656,7 +660,7 @@
 /* Ticket Catalog Page (Physical Torn Polaroid Tickets Encased in Liquid Glass) */
 .ticket-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--space-6);
   padding-top: var(--space-3);
 }
@@ -847,6 +851,8 @@
   outline: 2px solid var(--color-border-ink);
   border-radius: 18px;
   box-shadow: var(--glass-specular), var(--shadow-sticker-sm);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
 }
 
 .lookup-form-row {
@@ -1003,7 +1009,7 @@ body[data-page="daftar-band"] .site-footer {
 /* E-Ticket Pass Card (Wallet) */
 .eticket-wallet-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--space-6);
   margin-top: var(--space-5);
 }
@@ -1080,17 +1086,103 @@ body[data-page="daftar-band"] .site-footer {
   margin: var(--space-2) auto;
 }
 
+.user-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .user-nav-badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0.35rem 0.85rem;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.3rem;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-warm);
+  background: var(--color-card-mint);
   border: 1.5px solid var(--color-border-ink);
-  font-weight: 700;
-  font-size: var(--text-xs);
+  box-shadow: 2px 2px 0 var(--color-border-ink);
+  text-decoration: none;
   color: var(--color-ink-espresso);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.user-nav-badge:hover {
+  background: var(--color-accent-mint);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--color-border-ink);
+}
+
+.user-nav-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-accent-butter);
+  border: 1.5px solid var(--color-border-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  color: var(--color-ink-espresso);
+  flex-shrink: 0;
+}
+
+.user-nav-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.user-nav-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 700;
+  font-size: 0.76rem;
+  color: var(--color-ink-espresso);
+  white-space: nowrap;
+}
+
+.user-nav-role {
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-card-lilac);
+  border: 1px solid var(--color-border-ink);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.user-nav-email {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-ink-muted);
+  max-width: 125px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-nav-logout {
+  padding: 0.35rem 0.7rem;
+  min-height: 36px;
+  font-size: var(--text-xs);
+}
+
+.mobile-user-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.6rem;
+  border-radius: 14px;
+  background: var(--color-card-mint);
+  border: 1.5px solid var(--color-border-ink);
+  box-shadow: 2px 2px 0 var(--color-border-ink);
 }
 
 

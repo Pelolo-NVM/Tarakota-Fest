@@ -41,7 +41,8 @@
         var res = await API.auth.getProfile();
         if (res.ok && res.data) {
           var u = res.data;
-          statusEl.innerHTML = '👤 Halo, ' + UI.escapeHtml(u.nama) + '!';
+          var displayName = String(u.nama || u.name || u.email || 'Pengunjung');
+          statusEl.innerHTML = '👤 Halo, ' + UI.escapeHtml(displayName) + '!';
           if (descEl) descEl.textContent = 'Akun terhubung (' + u.email + '). Data Anda akan otomatis terisi saat memilih tiket.';
           actionsEl.innerHTML =
             '<a href="tiket-saya.html" class="btn btn-primary btn-sm">Buka Tiket Saya</a>' +
@@ -49,6 +50,7 @@
           var bOut = document.getElementById('btn-banner-logout');
           if (bOut) {
             bOut.addEventListener('click', async function () {
+              clearSavedBillCode();
               await API.auth.logout();
               window.location.reload();
             });
@@ -69,6 +71,191 @@
     var selectedProofFile = null;
     var currentPage = 1;
     var PAGE_LIMIT = 9;
+    var BILL_STORAGE_KEY = 'tarakota_active_bill_code';
+    var bannerTimerInterval = null;
+
+    function saveBillCode(trxCode) {
+      try {
+        if (trxCode) global.localStorage.setItem(BILL_STORAGE_KEY, trxCode);
+      } catch (_e) {}
+    }
+
+    function getSavedBillCode() {
+      try {
+        return global.localStorage.getItem(BILL_STORAGE_KEY) || '';
+      } catch (_e) {
+        return '';
+      }
+    }
+
+    function clearSavedBillCode() {
+      try {
+        global.localStorage.removeItem(BILL_STORAGE_KEY);
+      } catch (_e) {}
+    }
+
+    function clearBannerTimer() {
+      if (bannerTimerInterval) {
+        clearInterval(bannerTimerInterval);
+        bannerTimerInterval = null;
+      }
+    }
+
+    function formatMinutesSeconds(totalSec) {
+      var sec = Math.max(0, totalSec);
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function renderOrderBillBanner(trx, shouldFocus) {
+      if (!resultBanner || !trx) return;
+      clearBannerTimer();
+
+      if (trx.status === 'expired' || trx.status === 'cancelled') {
+        clearSavedBillCode();
+        resultBanner.className = 'alert-box alert-box--error';
+        resultBanner.hidden = false;
+        resultBanner.innerHTML =
+          '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap;">' +
+            '<div>' +
+              '<strong>Tagihan ' + UI.escapeHtml(trx.id) + ' ' + (trx.status === 'expired' ? 'Kedaluwarsa' : 'Dibatalkan') + '</strong>' +
+              '<p style="margin:0.25rem 0 0; font-size:var(--text-sm);">Batas waktu hold 15 menit telah berakhir. Kuota tiket telah dilepas kembali ke katalog.</p>' +
+            '</div>' +
+            '<button type="button" class="btn btn-ghost btn-sm" id="dismiss-bill-banner-btn">Tutup</button>' +
+          '</div>';
+        var dismissExpiredBtn = document.getElementById('dismiss-bill-banner-btn');
+        if (dismissExpiredBtn) {
+          dismissExpiredBtn.addEventListener('click', function () {
+            resultBanner.hidden = true;
+          });
+        }
+        return;
+      }
+
+      if (trx.status === 'paid') {
+        clearSavedBillCode();
+      } else if (trx.status === 'pending') {
+        saveBillCode(trx.id);
+      }
+
+      var secLeft = Math.max(0, Number(trx.remainingSeconds) || 0);
+      var hasProof = Boolean(trx.hasProof || trx.proofUrl);
+
+      resultBanner.className = 'hold-timer-card';
+      resultBanner.hidden = false;
+      resultBanner.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">' +
+          '<div>' +
+            '<span class="status-badge ' + (trx.status === 'paid' ? 'status-badge--mint' : 'status-badge--amber') + '" style="font-size:10px;">' +
+              (trx.status === 'paid' ? 'PEMBAYARAN TERKONFIRMASI' : (hasProof ? 'MENUNGGU VERIFIKASI ADMIN' : 'INVENTORY RESERVED')) +
+            '</span>' +
+            '<h3 style="margin:0.35rem 0 0.1rem; font-size:var(--text-xl);">' +
+              (trx.status === 'paid' ? 'E-Ticket Aktif Tersedia!' : 'Kuota Tiket Berhasil Dikunci (Hold 15 Menit)!') +
+            '</h3>' +
+            '<div class="mono" style="font-size:var(--text-sm); color:var(--color-ink-muted);">Kode Transaksi: <strong>' + UI.escapeHtml(trx.id) + '</strong> | Event: ' + UI.escapeHtml(trx.eventTitle) + ' (' + trx.qty + ' tiket)</div>' +
+          '</div>' +
+          (trx.status === 'pending' && !hasProof
+            ? '<div class="countdown-box ' + (secLeft < 180 ? 'is-urgent' : '') + '" id="banner-hold-timer">⏱ ' + formatMinutesSeconds(secLeft) + '</div>'
+            : UI.renderStatusBadge(trx.status)) +
+        '</div>' +
+        '<div class="unique-amount-highlight">' +
+          '<span style="font-size:var(--text-xs); font-weight:700; color:var(--color-ink-muted);">TOTAL NOMINAL TRANSFER TEPAT</span>' +
+          '<span class="amount-val">' + UI.formatRupiah(trx.totalAmount) + '</span>' +
+          '<span class="amount-note">Termasuk 3 digit kode unik: <strong>+' + (trx.uniqueCode || 0) + '</strong> agar pembayaran Anda tidak tertukar dengan pembeli lain.</span>' +
+          '<div style="margin-top:0.4rem; font-size:var(--text-xs);">' +
+            'Transfer ke: <strong>Bank Mandiri 140-002-026-8888 a.n. Yayasan Tarakota Fest</strong>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem; align-items:center; justify-content:space-between;">' +
+          '<div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">' +
+            '<a href="tiket-saya.html" class="btn btn-primary">Buka Dompet E-Ticket (Tiket Saya)</a>' +
+            (hasProof
+              ? '<span class="status-badge status-badge--mint">Bukti transfer terunggah</span>'
+              : '<span style="font-size:var(--text-xs); color:var(--color-ink-muted);">Bukti bayar dapat diunggah di menu Tiket Saya sebelum 15 menit habis.</span>') +
+          '</div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="dismiss-bill-banner-btn">Sembunyikan Tagihan</button>' +
+        '</div>';
+
+      var dismissBtn = document.getElementById('dismiss-bill-banner-btn');
+      if (dismissBtn) {
+        dismissBtn.addEventListener('click', function () {
+          clearBannerTimer();
+          clearSavedBillCode();
+          resultBanner.hidden = true;
+        });
+      }
+
+      var timerBox = document.getElementById('banner-hold-timer');
+      if (timerBox && trx.status === 'pending' && !hasProof && secLeft > 0) {
+        var deadlineMs = Date.now() + (secLeft * 1000);
+        bannerTimerInterval = setInterval(function () {
+          var remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+          if (remaining <= 0) {
+            clearBannerTimer();
+            timerBox.textContent = '⏱ WAKTU HABIS';
+            timerBox.classList.add('is-urgent');
+            restoreActiveBillBanner();
+            renderCatalog();
+          } else {
+            timerBox.textContent = '⏱ ' + formatMinutesSeconds(remaining);
+            if (remaining < 180) timerBox.classList.add('is-urgent');
+          }
+        }, 1000);
+      }
+
+      if (shouldFocus) {
+        resultBanner.focus();
+      }
+    }
+
+    async function restoreActiveBillBanner() {
+      if (!resultBanner) return;
+      var savedCode = getSavedBillCode();
+
+      try {
+        var profileRes = await API.auth.getProfile();
+        if (profileRes.ok && profileRes.data) {
+          var myRes = await API.transactions.myTickets();
+          if (myRes.ok) {
+            var list = Array.isArray(myRes.data) ? myRes.data : ((myRes.data && myRes.data.items) || []);
+            var targetTrx = null;
+
+            if (savedCode) {
+              targetTrx = list.find(function (t) {
+                return t.id === savedCode && t.status === 'pending';
+              }) || null;
+            }
+            if (!targetTrx) {
+              targetTrx = list.find(function (t) {
+                return t.status === 'pending';
+              }) || null;
+            }
+
+            if (targetTrx) {
+              renderOrderBillBanner(targetTrx, false);
+              return;
+            }
+          }
+          clearBannerTimer();
+          clearSavedBillCode();
+          resultBanner.hidden = true;
+          return;
+        }
+      } catch (_e) {}
+
+      // Fallback untuk tamu (guest checkout tanpa akun login)
+      if (savedCode) {
+        var trxRes = await API.transactions.getById(savedCode);
+        if (trxRes.ok && trxRes.data && trxRes.data.status === 'pending') {
+          renderOrderBillBanner(trxRes.data, false);
+        } else {
+          clearBannerTimer();
+          clearSavedBillCode();
+          resultBanner.hidden = true;
+        }
+      }
+    }
 
     function updateTotalPreview() {
       if (!activeEvent || !totalPreviewEl || !qtyInput) return;
@@ -126,7 +313,8 @@
         if (profileRes.ok && profileRes.data) {
           var nameField = document.getElementById('checkout-buyer-name');
           var emailField = document.getElementById('checkout-buyer-email');
-          if (nameField && profileRes.data.nama) nameField.value = profileRes.data.nama;
+          var profileName = profileRes.data.nama || profileRes.data.name || '';
+          if (nameField && profileName) nameField.value = profileName;
           if (emailField && profileRes.data.email) emailField.value = profileRes.data.email;
         }
       } catch (_e) {}
@@ -183,7 +371,7 @@
             '<article class="ticket-card">' +
               '<span class="ticket-washi-tape" aria-hidden="true"></span>' +
               '<div class="ticket-card-media">' +
-                '<img src="' + UI.escapeHtml(UI.resolveAssetPath(displayThumb)) + '" alt="' + UI.escapeHtml(evt.title) + '" width="400" height="240">' +
+                '<img src="' + UI.escapeHtml(UI.resolveAssetPath(displayThumb)) + '" alt="' + UI.escapeHtml(evt.title) + '" width="400" height="240" loading="lazy" decoding="async">' +
               '</div>' +
               '<div class="ticket-perforation" aria-hidden="true"></div>' +
               '<div class="ticket-card-body">' +
@@ -321,50 +509,7 @@
 
         modalCtrl.close();
         var trx = res.data;
-        if (resultBanner) {
-          resultBanner.className = 'hold-timer-card';
-          resultBanner.hidden = false;
-          var secLeft = trx.remainingSeconds || 900;
-          resultBanner.innerHTML =
-            '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">' +
-              '<div>' +
-                '<span class="status-badge status-badge--amber" style="font-size:10px;">INVENTORY RESERVED</span>' +
-                '<h3 style="margin:0.35rem 0 0.1rem; font-size:var(--text-xl);">Kuota Tiket Berhasil Dikunci (Hold 15 Menit)!</h3>' +
-                '<div class="mono" style="font-size:var(--text-sm); color:var(--color-ink-muted);">Kode Transaksi: <strong>' + UI.escapeHtml(trx.id) + '</strong> | Event: ' + UI.escapeHtml(trx.eventTitle) + ' (' + trx.qty + ' tiket)</div>' +
-              '</div>' +
-              '<div class="countdown-box" id="banner-hold-timer">⏱ ' + Math.floor(secLeft / 60) + ':' + (secLeft % 60 < 10 ? '0' : '') + (secLeft % 60) + '</div>' +
-            '</div>' +
-            '<div class="unique-amount-highlight">' +
-              '<span style="font-size:var(--text-xs); font-weight:700; color:var(--color-ink-muted);">TOTAL NOMINAL TRANSFER TEPAT</span>' +
-              '<span class="amount-val">' + UI.formatRupiah(trx.totalAmount) + '</span>' +
-              '<span class="amount-note">Termasuk 3 digit kode unik: <strong>+' + (trx.uniqueCode || 0) + '</strong> agar pembayaran Anda tidak tertukar dengan pembeli lain.</span>' +
-              '<div style="margin-top:0.4rem; font-size:var(--text-xs);">' +
-                'Transfer ke: <strong>Bank Mandiri 140-002-026-8888 a.n. Yayasan Tarakota Fest</strong>' +
-              '</div>' +
-            '</div>' +
-            '<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem; align-items:center;">' +
-              '<a href="tiket-saya.html" class="btn btn-primary">Buka Dompet E-Ticket (Tiket Saya)</a>' +
-              (trx.hasProof ? '<span class="status-badge status-badge--mint">Bukti transfer terunggah</span>' : '<span style="font-size:var(--text-xs); color:var(--color-ink-muted);">Bukti bayar dapat diunggah di menu Tiket Saya sebelum 15 menit habis.</span>') +
-            '</div>';
-
-          var timerBox = document.getElementById('banner-hold-timer');
-          if (timerBox) {
-            var bInterval = setInterval(function () {
-              secLeft -= 1;
-              if (secLeft <= 0) {
-                clearInterval(bInterval);
-                timerBox.textContent = '⏱ WAKTU HABIS';
-                timerBox.classList.add('is-urgent');
-              } else {
-                var m = Math.floor(secLeft / 60);
-                var s = secLeft % 60;
-                timerBox.textContent = '⏱ ' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
-                if (secLeft < 180) timerBox.classList.add('is-urgent');
-              }
-            }, 1000);
-          }
-          resultBanner.focus();
-        }
+        renderOrderBillBanner(trx, true);
         UI.announce('Tiket berhasil di-hold selama 15 menit. Kode transaksi ' + trx.id);
         renderCatalog();
       });
@@ -409,9 +554,15 @@
     API.onSync(function (topic) {
       if (topic === 'events' || topic === 'transactions') {
         renderCatalog();
+        restoreActiveBillBanner();
       }
     });
 
+    global.addEventListener('tarakota_auth_change', function () {
+      restoreActiveBillBanner();
+    });
+
+    restoreActiveBillBanner();
     renderCatalog();
   });
 })(window);

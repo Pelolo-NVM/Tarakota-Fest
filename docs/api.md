@@ -54,7 +54,7 @@ Seluruh endpoint mengembalikan struktur envelope JSON yang seragam dari `api/Cor
 | `GET` | `/me` | Ambil profil pengguna aktif tanpa `password_hash` | User / Admin | Cookie sesi | `200 JSON` | `401 JSON` (belum login) |
 | `POST` | `/logout` | Akhiri sesi login dan hancurkan cookie sesi | User / Admin | Cookie sesi | `200 JSON` | - |
 | `POST` | `/admin/login` | Login khusus portal admin & verifikasi role | Publik | JSON `{ email, password }` | `200 JSON` | `401` / `403` / `422` |
-| `GET` | `/admin/session` | Cek status sesi login admin aktif | Publik | Cookie sesi | `200 JSON` | `401 JSON` |
+| `GET` | `/admin/session` | Cek status sesi login admin aktif | Admin | Cookie sesi | `200 JSON` | `401` / `403 JSON` |
 | `POST` | `/admin/logout` | Akhiri sesi administrator | Admin | Cookie sesi | `200 JSON` | - |
 | `GET` | `/events` | Read collection katalog event + filter + pagination | Publik / Admin (`all=1`) | `?all=0\|1&status=active\|cancelled\|completed&search=...&page=1&limit=50` | `200 JSON` | `400` (`page`/`limit`/`status` invalid), `401` (`all=1` tanpa login) |
 | `GET` | `/events/{id}` | Read detail 1 event berdasarkan `kode_event` | Publik / Admin | Path parameter `{id}` (contoh `EVT-01`) | `200 JSON` | `404 JSON` jika ID tidak ada / terarsip |

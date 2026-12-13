@@ -16,12 +16,16 @@ final class TransactionController
         $isPending = ($r['status'] ?? '') === 'pending';
         $hasProof = !empty($r['bukti_bayar_url']);
 
-        $status = (string) ($r['status'] ?? 'pending');
-        if ($isPending && !$hasProof && $expiresAtTs !== null && $expiresAtTs <= $now) {
-            $status = 'expired';
+        if (isset($r['remaining_seconds']) && $expiresAtRaw !== '') {
+            $remainingSeconds = max(0, (int) $r['remaining_seconds']);
+        } else {
+            $remainingSeconds = ($expiresAtTs !== null && $expiresAtTs > $now) ? ($expiresAtTs - $now) : 0;
         }
 
-        $remainingSeconds = ($expiresAtTs !== null && $expiresAtTs > $now) ? ($expiresAtTs - $now) : 0;
+        $status = (string) ($r['status'] ?? 'pending');
+        if ($isPending && !$hasProof && $expiresAtRaw !== '' && $remainingSeconds <= 0) {
+            $status = 'expired';
+        }
 
         $ticketPassCode = '';
         if ($status === 'paid') {
@@ -111,7 +115,9 @@ final class TransactionController
             "SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                     u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                     t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at, t.catatan_admin, t.created_at
+                    t.status, t.expires_at,
+                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                    t.catatan_admin, t.created_at
              FROM transaksi_tiket t
              INNER JOIN users u ON u.id = t.user_id
              INNER JOIN events e ON e.id = t.event_id
@@ -121,7 +127,7 @@ final class TransactionController
         $stmt->execute(['user_id' => $userId]);
         $rows = $stmt->fetchAll();
         $data = array_map(self::mapRow(...), $rows);
-        Response::ok(200, $data, 'Daftar riwayat tiket pengguna.');
+        Response::ok(200, ['items' => $data], 'Daftar riwayat tiket pengguna.');
     }
 
     public static function list(PDO $pdo): never
@@ -147,7 +153,9 @@ final class TransactionController
             "SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                     u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                     t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at, t.catatan_admin, t.created_at
+                    t.status, t.expires_at,
+                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                    t.catatan_admin, t.created_at
              FROM transaksi_tiket t
              INNER JOIN users u ON u.id = t.user_id
              INNER JOIN events e ON e.id = t.event_id{$whereSql}
@@ -166,7 +174,9 @@ final class TransactionController
             'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                     u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                     t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at, t.catatan_admin, t.created_at
+                    t.status, t.expires_at,
+                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                    t.catatan_admin, t.created_at
              FROM transaksi_tiket t
              INNER JOIN users u ON u.id = t.user_id
              INNER JOIN events e ON e.id = t.event_id
@@ -216,7 +226,9 @@ final class TransactionController
             'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                     u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                     t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at, t.catatan_admin, t.created_at
+                    t.status, t.expires_at,
+                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                    t.catatan_admin, t.created_at
              FROM transaksi_tiket t
              INNER JOIN users u ON u.id = t.user_id
              INNER JOIN events e ON e.id = t.event_id
@@ -246,10 +258,10 @@ final class TransactionController
 
         if ($user) {
             if ($buyerName === '') {
-                $buyerName = (string) $user['nama'];
+                $buyerName = (string) ($user['nama'] ?? $user['name'] ?? '');
             }
             if ($buyerEmail === '') {
-                $buyerEmail = strtolower((string) $user['email']);
+                $buyerEmail = strtolower((string) ($user['email'] ?? ''));
             }
         }
 
@@ -372,14 +384,13 @@ final class TransactionController
             $trxCode = sprintf('TRX-2026-%04d', $nextSeq);
 
             $kodeUnik = random_int(100, 899);
-            $expiresAt = date('Y-m-d H:i:s', time() + 900); // 15 menit countdown hold
 
             $unitPrice = (float) $event['harga'];
             $totalHarga = number_format(($unitPrice * (int) $qty) + $kodeUnik, 2, '.', '');
 
             $ins = $pdo->prepare(
                 'INSERT INTO transaksi_tiket (kode_transaksi, user_id, event_id, no_wa, jumlah_tiket, total_harga, kode_unik, bukti_bayar_url, bukti_nama_asli, status, expires_at, catatan_admin)
-                 VALUES (:kode_transaksi, :user_id, :event_id, :no_wa, :jumlah_tiket, :total_harga, :kode_unik, :bukti_bayar_url, :bukti_nama_asli, :status, :expires_at, :catatan_admin)'
+                 VALUES (:kode_transaksi, :user_id, :event_id, :no_wa, :jumlah_tiket, :total_harga, :kode_unik, :bukti_bayar_url, :bukti_nama_asli, :status, DATE_ADD(NOW(), INTERVAL 15 MINUTE), :catatan_admin)'
             );
             $ins->execute([
                 'kode_transaksi'  => $trxCode,
@@ -392,7 +403,6 @@ final class TransactionController
                 'bukti_bayar_url' => $proofPath,
                 'bukti_nama_asli' => $proofOriginalName,
                 'status'          => 'pending',
-                'expires_at'      => $expiresAt,
                 'catatan_admin'   => '',
             ]);
 
@@ -400,7 +410,9 @@ final class TransactionController
                 'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                         u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                         t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                        t.status, t.expires_at, t.catatan_admin, t.created_at
+                        t.status, t.expires_at,
+                        CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                        t.catatan_admin, t.created_at
                  FROM transaksi_tiket t
                  INNER JOIN users u ON u.id = t.user_id
                  INNER JOIN events e ON e.id = t.event_id
@@ -483,7 +495,7 @@ final class TransactionController
 
         $upd = $pdo->prepare(
             'UPDATE transaksi_tiket
-             SET bukti_bayar_url = :proof_url, bukti_nama_asli = :orig_name, updated_at = NOW()
+             SET bukti_bayar_url = :proof_url, bukti_nama_asli = :orig_name
              WHERE id = :id'
         );
         $upd->execute([
@@ -496,7 +508,9 @@ final class TransactionController
             'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                     u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                     t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at, t.catatan_admin, t.created_at
+                    t.status, t.expires_at,
+                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                    t.catatan_admin, t.created_at
              FROM transaksi_tiket t
              INNER JOIN users u ON u.id = t.user_id
              INNER JOIN events e ON e.id = t.event_id
@@ -557,14 +571,15 @@ final class TransactionController
             $qty = (int) $trx['jumlah_tiket'];
 
             if ($evt) {
-                if ($prevStatus !== 'cancelled' && $decision === 'cancelled') {
+                $alreadyReleased = in_array($prevStatus, ['cancelled', 'expired'], true);
+                if (!$alreadyReleased && $decision === 'cancelled') {
                     $restore = $pdo->prepare(
                         'UPDATE events
                          SET sisa_kuota = LEAST(kapasitas, sisa_kuota + :qty)
                          WHERE id = :id'
                     );
                     $restore->execute(['qty' => $qty, 'id' => (int) $evt['id']]);
-                } elseif ($prevStatus === 'cancelled' && $decision === 'paid') {
+                } elseif ($alreadyReleased && $decision === 'paid') {
                     if ((int) $evt['sisa_kuota'] < $qty) {
                         $pdo->rollBack();
                         Response::error(422, 'Sisa kuota event tidak mencukupi untuk mengaktifkan kembali transaksi ini.');
@@ -593,7 +608,9 @@ final class TransactionController
                 'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
                         u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
                         t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                        t.status, t.expires_at, t.catatan_admin, t.created_at
+                        t.status, t.expires_at,
+                        CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                        t.catatan_admin, t.created_at
                  FROM transaksi_tiket t
                  INNER JOIN users u ON u.id = t.user_id
                  INNER JOIN events e ON e.id = t.event_id

@@ -135,9 +135,20 @@ if ($viewerLoggedIn) {
     $patchForbidden = ($patchAsViewer['code'] === 403);
     recordTest('A01:AccessControl', 'Viewer Forbidden from PATCH /events/status', $patchForbidden,
         "Viewer attempted PATCH status -> Received HTTP " . $patchAsViewer['code'] . " Forbidden.");
+
+    // Attempt GET /admin/session as regular user -> MUST return 403
+    $adminSessAsViewer = httpReq('GET', $baseUrl . '/admin/session', [], null, $viewerCookie);
+    $adminSessForbidden = ($adminSessAsViewer['code'] === 403);
+    recordTest('A01:AccessControl', 'User Forbidden from GET /admin/session', $adminSessForbidden,
+        "User session checked /admin/session -> Received HTTP " . $adminSessAsViewer['code'] . " Forbidden (Expected 403).");
 } else {
     recordTest('A01:AccessControl', 'Viewer Login for RBAC Test', false, "Failed to login as viewer: " . json_encode($loginViewer['json'] ?? $loginViewer['body']));
 }
+
+// Unauthenticated GET /admin/session -> MUST return 401
+$unauthAdminSess = httpReq('GET', $baseUrl . '/admin/session');
+recordTest('A01:AccessControl', 'Unauthenticated GET /admin/session Rejected', $unauthAdminSess['code'] === 401,
+    "Unauthenticated /admin/session returned HTTP " . $unauthAdminSess['code'] . " (Expected 401).");
 
 // ------------------------------------------------------------------
 // 4. CSRF Protection (OWASP A01: CSRF & Langkah D.5)
@@ -150,6 +161,11 @@ $loginAdmin = httpReq('POST', $baseUrl . '/login', [], json_encode([
 
 $adminLoggedIn = ($loginAdmin['code'] === 200 && ($loginAdmin['json']['ok'] ?? false) === true);
 if ($adminLoggedIn) {
+    // 4.0 Verify GET /admin/session succeeds for admin
+    $adminSessOk = httpReq('GET', $baseUrl . '/admin/session', [], null, $adminCookie);
+    recordTest('A01:AccessControl', 'Admin GET /admin/session Allowed', ($adminSessOk['code'] === 200 && (($adminSessOk['json']['data']['role'] ?? '') === 'admin')),
+        "Admin /admin/session returned HTTP " . $adminSessOk['code'] . " with role=admin.");
+
     // 4a. Attempt mutating admin request WITHOUT CSRF token -> MUST return 403
     $noCsrf = httpReq('PATCH', $baseUrl . '/events/EVT-01/status', [], json_encode(['status' => 'active']), $adminCookie);
     $noCsrfBlocked = ($noCsrf['code'] === 403);

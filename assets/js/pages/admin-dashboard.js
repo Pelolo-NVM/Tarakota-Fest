@@ -6,10 +6,13 @@
     var API = global.TarakotaAPI;
 
     var sessionRes = await API.auth.getSession();
-    if (!sessionRes.ok || !sessionRes.data) {
+    if (!sessionRes.ok || !sessionRes.data || sessionRes.data.role !== 'admin') {
       global.location.replace('login.html');
       return;
     }
+
+    var shellEl = document.getElementById('admin-shell');
+    if (shellEl) shellEl.hidden = false;
 
     var session = sessionRes.data;
     var adminUserEl = document.getElementById('admin-user-email');
@@ -106,7 +109,7 @@
     };
 
     function handleAuthLoss(res) {
-      if (res && res.status === 401) {
+      if (res && (res.status === 401 || res.status === 403)) {
         global.location.replace('login.html');
         return true;
       }

@@ -6,6 +6,9 @@ if (!defined('TARAKOTA_APP')) {
     exit('Forbidden: Direct script access is not allowed.');
 }
 
+// Samakan timezone PHP dengan waktu lokal festival (WITA / UTC+08:00)
+date_default_timezone_set('Asia/Makassar');
+
 /**
  * Reads DB settings from process environment first, then optional project .env file.
  */
@@ -87,6 +90,9 @@ function tarakota_db(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
     ]);
+
+    // Kunci timezone session MySQL agar selalu identik dengan PHP (WITA / +08:00)
+    $pdo->exec("SET time_zone = '+08:00'");
 
     return $pdo;
 }

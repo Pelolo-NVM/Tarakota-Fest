@@ -16,6 +16,9 @@ uploads/proofs/*
 uploads/posters/*
 !uploads/posters/.gitkeep
 
+# File backup SQL database lokal (berisi data transaksi/user)
+database/backup_*.sql
+
 # File sementara, log, backup, session
 *.log
 *.tmp

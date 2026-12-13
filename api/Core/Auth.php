@@ -43,7 +43,8 @@ final class Auth
         session_regenerate_id(true);
         $_SESSION['admin_user'] = [
             'id'    => (int) $userRow['id'],
-            'name'  => (string) $userRow['name'],
+            'name'  => (string) ($userRow['name'] ?? $userRow['nama'] ?? ''),
+            'nama'  => (string) ($userRow['nama'] ?? $userRow['name'] ?? ''),
             'email' => (string) $userRow['email'],
             'role'  => (string) $userRow['role'],
         ];

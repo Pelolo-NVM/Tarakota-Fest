@@ -1,15 +1,9 @@
 (function (global) {
   'use strict';
 
-  document.addEventListener('DOMContentLoaded', async function () {
+  document.addEventListener('DOMContentLoaded', function () {
     var UI = global.TarakotaUI;
     var API = global.TarakotaAPI;
-
-    var sessionRes = await API.auth.getSession();
-    if (sessionRes.ok && sessionRes.data) {
-      global.location.replace('dashboard.html');
-      return;
-    }
 
     var form = document.getElementById('admin-login-form');
     var errorBox = document.getElementById('admin-login-error');

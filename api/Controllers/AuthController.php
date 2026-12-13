@@ -127,6 +127,7 @@ final class AuthController
         unset($user['password_hash']);
 
         $user['id'] = (int) $user['id'];
+        $user['nama'] = (string) ($user['name'] ?? '');
         $user['is_active'] = (bool) $user['is_active'];
         $user['csrfToken'] = Auth::csrfToken();
 
@@ -142,9 +143,15 @@ final class AuthController
     public static function session(): never
     {
         $curr = Auth::user();
-        if ($curr !== null) {
-            $curr['csrfToken'] = Auth::csrfToken();
+        if ($curr === null) {
+            Response::error(401, 'Sesi administrator tidak aktif. Silakan login terlebih dahulu.');
         }
+        if (($curr['role'] ?? '') !== 'admin') {
+            Response::error(403, 'Akses ditolak: Akun ini tidak memiliki hak akses administrator.', [
+                'role' => 'Hanya akun ber-role admin yang diizinkan mengakses portal admin.',
+            ]);
+        }
+        $curr['csrfToken'] = Auth::csrfToken();
         Response::ok(200, $curr);
     }
 }
