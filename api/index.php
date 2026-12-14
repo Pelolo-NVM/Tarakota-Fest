@@ -33,12 +33,17 @@ $rawPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?:
 $scriptDir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'))), '/');
 
 $route = $rawPath;
-if ($scriptDir !== '' && $scriptDir !== '/' && str_starts_with($route, $scriptDir)) {
+if ($scriptDir !== '' && $scriptDir !== '/'
+    && strncasecmp($route, $scriptDir, strlen($scriptDir)) === 0
+    && (strlen($route) === strlen($scriptDir) || $route[strlen($scriptDir)] === '/')
+) {
     $route = substr($route, strlen($scriptDir));
-} elseif (str_starts_with($route, '/api')) {
-    $route = substr($route, 4);
+} elseif (preg_match('#^.*?/api(?=/|$)(.*)$#i', $route, $apiMatch)) {
+    $route = $apiMatch[1];
 }
-if (str_starts_with($route, '/index.php')) {
+if (strncasecmp($route, '/index.php', 10) === 0
+    && (strlen($route) === 10 || $route[10] === '/')
+) {
     $route = substr($route, 10);
 }
 if ($route !== '/' && str_ends_with($route, '/')) {
