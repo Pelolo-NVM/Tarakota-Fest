@@ -8,6 +8,30 @@ if (!defined('TARAKOTA_APP')) {
 
 final class TransactionController
 {
+    /**
+     * Single source of truth for transaction SELECT & JOIN clauses across all endpoints.
+     */
+    private static function baseSelectFrom(): string
+    {
+        return 'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
+                       u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
+                       t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
+                       t.status, t.expires_at,
+                       CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
+                       t.catatan_admin, t.created_at
+                FROM transaksi_tiket t
+                INNER JOIN users u ON u.id = t.user_id
+                INNER JOIN events e ON e.id = t.event_id';
+    }
+
+    private static function findRawRow(PDO $pdo, string $column, string|int $value): ?array
+    {
+        $stmt = $pdo->prepare(self::baseSelectFrom() . " WHERE {$column} = :val LIMIT 1");
+        $stmt->execute(['val' => $value]);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
+    }
+
     public static function mapRow(array $r): array
     {
         $now = time();
@@ -112,17 +136,7 @@ final class TransactionController
         $userId = (int) $user['id'];
 
         $stmt = $pdo->prepare(
-            "SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                    u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                    t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at,
-                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                    t.catatan_admin, t.created_at
-             FROM transaksi_tiket t
-             INNER JOIN users u ON u.id = t.user_id
-             INNER JOIN events e ON e.id = t.event_id
-             WHERE t.user_id = :user_id
-             ORDER BY t.id DESC"
+            self::baseSelectFrom() . ' WHERE t.user_id = :user_id ORDER BY t.id DESC'
         );
         $stmt->execute(['user_id' => $userId]);
         $rows = $stmt->fetchAll();
@@ -150,16 +164,7 @@ final class TransactionController
         $paged = Paginator::fetchPaginated(
             $pdo,
             "SELECT COUNT(*) FROM transaksi_tiket t INNER JOIN users u ON u.id = t.user_id INNER JOIN events e ON e.id = t.event_id{$whereSql}",
-            "SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                    u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                    t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at,
-                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                    t.catatan_admin, t.created_at
-             FROM transaksi_tiket t
-             INNER JOIN users u ON u.id = t.user_id
-             INNER JOIN events e ON e.id = t.event_id{$whereSql}
-             ORDER BY t.id DESC",
+            self::baseSelectFrom() . "{$whereSql} ORDER BY t.id DESC",
             $params,
             self::mapRow(...)
         );
@@ -170,21 +175,7 @@ final class TransactionController
     public static function show(PDO $pdo, string $trxCode): never
     {
         self::cleanupExpiredOrders($pdo);
-        $stmt = $pdo->prepare(
-            'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                    u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                    t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at,
-                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                    t.catatan_admin, t.created_at
-             FROM transaksi_tiket t
-             INNER JOIN users u ON u.id = t.user_id
-             INNER JOIN events e ON e.id = t.event_id
-             WHERE t.kode_transaksi = :trx_code
-             LIMIT 1'
-        );
-        $stmt->execute(['trx_code' => $trxCode]);
-        $row = $stmt->fetch();
+        $row = self::findRawRow($pdo, 't.kode_transaksi', $trxCode);
 
         if (!$row) {
             Response::error(404, 'Transaksi tidak ditemukan.');
@@ -223,17 +214,7 @@ final class TransactionController
              INNER JOIN users u ON u.id = t.user_id
              INNER JOIN events e ON e.id = t.event_id
              WHERE t.kode_transaksi = :trx_code OR LOWER(u.email) = LOWER(:buyer_email)',
-            'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                    u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                    t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at,
-                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                    t.catatan_admin, t.created_at
-             FROM transaksi_tiket t
-             INNER JOIN users u ON u.id = t.user_id
-             INNER JOIN events e ON e.id = t.event_id
-             WHERE t.kode_transaksi = :trx_code OR LOWER(u.email) = LOWER(:buyer_email)
-             ORDER BY t.id DESC',
+            self::baseSelectFrom() . ' WHERE t.kode_transaksi = :trx_code OR LOWER(u.email) = LOWER(:buyer_email) ORDER BY t.id DESC',
             $params,
             self::mapRow(...),
             25
@@ -406,24 +387,10 @@ final class TransactionController
                 'catatan_admin'   => '',
             ]);
 
-            $fetch = $pdo->prepare(
-                'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                        u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                        t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                        t.status, t.expires_at,
-                        CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                        t.catatan_admin, t.created_at
-                 FROM transaksi_tiket t
-                 INNER JOIN users u ON u.id = t.user_id
-                 INNER JOIN events e ON e.id = t.event_id
-                 WHERE t.kode_transaksi = :trx_code
-                 LIMIT 1'
-            );
-            $fetch->execute(['trx_code' => $trxCode]);
-            $created = $fetch->fetch();
+            $created = self::findRawRow($pdo, 't.kode_transaksi', $trxCode);
 
             $pdo->commit();
-            Response::ok(201, self::mapRow($created), 'Tiket berhasil dipesan dengan status pending verifikasi.');
+            Response::ok(201, self::mapRow($created ?? []), 'Tiket berhasil dipesan dengan status pending verifikasi.');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -504,23 +471,9 @@ final class TransactionController
             'id'         => (int) $trx['id'],
         ]);
 
-        $fetch = $pdo->prepare(
-            'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                    u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                    t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                    t.status, t.expires_at,
-                    CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                    t.catatan_admin, t.created_at
-             FROM transaksi_tiket t
-             INNER JOIN users u ON u.id = t.user_id
-             INNER JOIN events e ON e.id = t.event_id
-             WHERE t.id = :id
-             LIMIT 1'
-        );
-        $fetch->execute(['id' => (int) $trx['id']]);
-        $updated = $fetch->fetch();
+        $updated = self::findRawRow($pdo, 't.id', (int) $trx['id']);
 
-        Response::ok(200, self::mapRow($updated), 'Bukti pembayaran berhasil diunggah.');
+        Response::ok(200, self::mapRow($updated ?? []), 'Bukti pembayaran berhasil diunggah.');
     }
 
     public static function verify(PDO $pdo, string $trxCode): never
@@ -604,27 +557,13 @@ final class TransactionController
                 'id'            => (int) $trx['id'],
             ]);
 
-            $fetch = $pdo->prepare(
-                'SELECT t.kode_transaksi, e.kode_event, e.nama AS event_title, e.harga AS unit_price,
-                        u.nama AS buyer_name, u.email AS buyer_email, t.no_wa,
-                        t.jumlah_tiket, t.total_harga, t.kode_unik, t.bukti_bayar_url, t.bukti_nama_asli,
-                        t.status, t.expires_at,
-                        CASE WHEN t.expires_at IS NOT NULL THEN GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), t.expires_at)) ELSE 0 END AS remaining_seconds,
-                        t.catatan_admin, t.created_at
-                 FROM transaksi_tiket t
-                 INNER JOIN users u ON u.id = t.user_id
-                 INNER JOIN events e ON e.id = t.event_id
-                 WHERE t.id = :id
-                 LIMIT 1'
-            );
-            $fetch->execute(['id' => (int) $trx['id']]);
-            $updated = $fetch->fetch();
+            $updated = self::findRawRow($pdo, 't.id', (int) $trx['id']);
 
             $pdo->commit();
             $msg = $decision === 'paid'
                 ? 'Pembayaran disetujui (paid).'
                 : 'Pembayaran dibatalkan dan kuota dikembalikan.';
-            Response::ok(200, self::mapRow($updated), $msg);
+            Response::ok(200, self::mapRow($updated ?? []), $msg);
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();

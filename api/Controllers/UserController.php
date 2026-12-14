@@ -1,25 +1,37 @@
 <?php
 declare(strict_types=1);
 
+if (!defined('TARAKOTA_APP')) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 final class UserController
 {
     public static function list(PDO $pdo): never
     {
         Auth::requireAdmin();
 
-        $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
         $limit = filter_var($_GET['limit'] ?? 50, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]) ?: 50;
         $search = Validator::cleanString($_GET['search'] ?? '');
-        $role = Validator::cleanString($_GET['role'] ?? 'ALL');
+        $role = strtolower(Validator::cleanString($_GET['role'] ?? 'all'));
+
+        if ($role !== '' && $role !== 'all' && !in_array($role, ['admin', 'user'], true)) {
+            Response::error(400, 'Parameter filter role user tidak valid.', [
+                'role' => 'Gunakan all, admin, atau user.',
+            ]);
+        }
 
         $where = ['1=1'];
         $params = [];
 
         if ($search !== '') {
-            $where[] = '(nama LIKE :search OR email LIKE :search)';
-            $params['search'] = '%' . $search . '%';
+            $where[] = '(nama LIKE :s_nama OR email LIKE :s_email)';
+            $like = '%' . $search . '%';
+            $params['s_nama'] = $like;
+            $params['s_email'] = $like;
         }
-        if ($role !== '' && $role !== 'ALL') {
+        if ($role !== '' && $role !== 'all') {
             $where[] = 'role = :role';
             $params['role'] = $role;
         }

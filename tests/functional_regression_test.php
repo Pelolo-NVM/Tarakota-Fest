@@ -363,6 +363,15 @@ recordCase('TC-13', 'Negative Test 2: Band Registration Invalid Demo URL Rejecte
     'HTTP ' . $tc13['code'] . ' (' . ($tc13['json']['errors']['demoUrl'] ?? '') . ')'
 );
 
+// TC-17 (Modul 15 Code Review Fix): Admin User Search & Role Filter (?search=raka&role=user -> 200, invalid role -> 400)
+$tc17Search = apiCall('GET', $baseUrl . '/users?search=raka&role=user', [], null, $adminCookie);
+$tc17BadRole = apiCall('GET', $baseUrl . '/users?role=superhacker', [], null, $adminCookie);
+$tc17Items = $tc17Search['json']['data']['items'] ?? [];
+recordCase('TC-17', 'Admin User Search & Role Filter Validation (Code Review HY093 Fix)',
+    $tc17Search['code'] === 200 && count($tc17Items) >= 1 && $tc17BadRole['code'] === 400,
+    'Search=200 (matches=' . count($tc17Items) . '), InvalidRole=' . $tc17BadRole['code']
+);
+
 @unlink($adminCookie);
 @unlink($userCookie);
 

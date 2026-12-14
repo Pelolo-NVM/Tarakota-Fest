@@ -10,14 +10,14 @@
 Test plan disusun melacak kebutuhan fungsional dan risiko utama aplikasi:
 1. **Authentication & Portal Gate** (*happy path*, *wrong credentials*, *unauthenticated session*, *role separation*).
 2. **Role-Based Access Control (RBAC)** (*privilege escalation prevention* & *CSRF verification*).
-3. **CRUD & Database Integrity** (*Events lifecycle*, *PDO validation*, *400/404/422 consistency*, *empty state*).
+3. **CRUD & Database Integrity** (*Events lifecycle*, *PDO validation*, *400/404/422 consistency*, *empty state*, *user search HY093 fix*).
 4. **Two-Step Ticketing & Concurrency Hold** (*15-minute hold timer*, *WITA timezone sync*, *E-Ticket Wallet `/api/my-tickets`*).
 5. **Negative Validation & Production Error Masking** (*excess ticket qty*, *invalid demo URL*, `display_errors=Off`).
 6. **Accessibility, Performance, SEO & 320px Responsive Flow**.
 
 ---
 
-## 2. Daftar Test Case (16 Skenario Utama)
+## 2. Daftar Test Case (17 Skenario Utama)
 
 | ID | Kategori / Risiko | Skenario Uji | Expected Result | Actual Result (Laragon 5 Baseline) | Status |
 |---|---|---|---|---|---|
@@ -37,6 +37,7 @@ Test plan disusun melacak kebutuhan fungsional dan risiko utama aplikasi:
 | **TC-14** | Production Error (E.3) | Simulasi kegagalan koneksi DB dengan `display_errors=Off` | HTTP `500 JSON` generik; tidak ada DSN, password, SQLSTATE, atau stack trace bocor | `api-display-errors-0=YES`, `htaccess-Off=YES`, `clean-generic-500=YES` | **PASS** |
 | **TC-15** | Accessibility & SEO | Audit seluruh 9 halaman HTML (`lang="id"`, `<meta name="description">`, `script[defer]`) | Seluruh halaman valid metadata SEO & non-blocking script | `lang="id"=OK`, `meta[description]=OK`, `script[defer]=OK` | **PASS** |
 | **TC-16** | Responsive 320px & Perf | Audit grid layout pada viewport `320px`, `background-attachment`, dan `content-visibility` | Nol horizontal overflow pada `320px`, tidak ada scroll jank | `320px-safe-grid=OK`, `no-fixed-bg-jank=OK`, `content-visibility=OK` | **PASS** |
+| **TC-17** | Admin User Search (CR-01) | Pencarian admin `GET /api/users?search=raka&role=user` & role invalid (`?role=superhacker`) | `200 OK` tanpa error PDO `HY093`; role tidak valid membalas `400 Bad Request` | `Search=200`, `InvalidRole=400` | **PASS** |
 
 ---
 
